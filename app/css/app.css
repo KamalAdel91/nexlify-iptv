@@ -2,7 +2,8 @@
  * 1rem = 20px on a 1920px-wide TV screen.
  * Targets webOS 6 (Chromium 79): no flexbox gap, aspect-ratio or inset-inline.
  */
-html { font-size: calc(100vw / 96); }
+/* --ui-scale is the interface size setting (1, 1.1 or 1.2) */
+html { font-size: calc(100vw / 96 * var(--ui-scale, 1)); }
 
 /* Themes: same app, different look. Aurora is the default. */
 :root {
@@ -38,6 +39,52 @@ html { font-size: calc(100vw / 96); }
   --radius: .6rem;
   --font: "Readex Pro", "LG Smart UI", "Segoe UI", Tahoma, Arial, sans-serif;
   --side-bg: transparent;
+}
+[data-theme="oled"] {
+  --bg: #000000;
+  --panel: #0b0b0d;
+  --panel-2: #16161a;
+  --line: rgba(255, 255, 255, .09);
+  --text: #f5f5f7;
+  --muted: #9a9aa3;
+  --accent: #f5f5f7;
+  --accent-2: #c9c9d2;
+  --accent-soft: rgba(255, 255, 255, .12);
+  --accent-glow: rgba(255, 255, 255, .22);
+  --on-accent: #000000;
+  --radius: .7rem;
+  --font: "IBM Plex Sans Arabic", "LG Smart UI", "Segoe UI", Tahoma, Arial, sans-serif;
+  --side-bg: #000000;
+}
+[data-theme="rose"] {
+  --bg: #120a10;
+  --panel: #1c1018;
+  --panel-2: #27151f;
+  --text: #fbeff4;
+  --muted: #b9a2ae;
+  --accent: #ff5c8a;
+  --accent-2: #e0335f;
+  --accent-soft: rgba(255, 92, 138, .16);
+  --accent-glow: rgba(255, 92, 138, .35);
+  --on-accent: #1a0610;
+  --radius: 1rem;
+  --font: "Readex Pro", "LG Smart UI", "Segoe UI", Tahoma, Arial, sans-serif;
+  --side-bg: linear-gradient(180deg, #1a0e16, #120a10);
+}
+[data-theme="forest"] {
+  --bg: #07120d;
+  --panel: #0c1b14;
+  --panel-2: #12261c;
+  --text: #eaf6ef;
+  --muted: #8fa99b;
+  --accent: #34d399;
+  --accent-2: #10b981;
+  --accent-soft: rgba(52, 211, 153, .15);
+  --accent-glow: rgba(52, 211, 153, .32);
+  --on-accent: #03140c;
+  --radius: .8rem;
+  --font: "Tajawal", "LG Smart UI", "Segoe UI", Tahoma, Arial, sans-serif;
+  --side-bg: #0a1711;
 }
 [data-theme="pulse"] {
   --bg: #071214;
@@ -296,7 +343,12 @@ html, body {
 #video { width: 100%; height: 100%; background: #000; }
 
 .osd { position: absolute; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; }
-.osd-top { position: absolute; top: 0; left: 0; right: 0; padding: 2rem 3rem 4rem; background: linear-gradient(rgba(0,0,0,.6), transparent); text-align: end; }
+.osd-top {
+  position: absolute; top: 0; left: 0; right: 0; padding: 2rem 3rem 4rem;
+  background: linear-gradient(rgba(0,0,0,.6), transparent);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.osd-hint { font-size: 1.05rem; color: rgba(255,255,255,.75); background: rgba(0,0,0,.35); padding: .35rem .9rem; border-radius: 2rem; }
 .osd-bottom {
   position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center;
   padding: 6rem 3rem 2.6rem;
@@ -461,28 +513,28 @@ html, body {
 /* ---------- Theme layouts ---------- */
 .card .poster, .h-item .h-box, .poster-lg { border-radius: var(--radius); }
 
-/* Cinema: the menu is a bar across the top */
-[data-theme="cinema"] #browse { flex-direction: column; }
-[data-theme="cinema"] #sidebar,
-[data-theme="cinema"] #sidebar.compact {
+/* Top bar: the menu runs across the top */
+[data-layout="top"] #browse { flex-direction: column; }
+[data-layout="top"] #sidebar,
+[data-layout="top"] #sidebar.compact {
   width: auto; height: 5.4rem; flex: none; flex-direction: row; align-items: center;
   padding: 0 2.4rem; border: 0; overflow: visible;
 }
-[data-theme="cinema"] #sidebar .brand { padding: 0; margin-inline-end: 2.4rem; }
-[data-theme="cinema"] #sidebar .brand-name { display: block; }
-[data-theme="cinema"] #menu { flex: 1; display: flex; flex-direction: row; align-items: center; }
-[data-theme="cinema"] #menu > * + * { margin-top: 0; }
-[data-theme="cinema"] .menu-item { margin: 0; margin-inline-end: .3rem; padding: .55rem 1.3rem; border-radius: 2rem; }
-[data-theme="cinema"] .menu-item svg { display: none; }
-[data-theme="cinema"] #sidebar.compact .menu-item span { display: inline; }
-[data-theme="cinema"] .menu-item.selected { background: rgba(255,255,255,.12); }
-[data-theme="cinema"] .side-foot { padding: 0; }
-[data-theme="cinema"] #date, [data-theme="cinema"] #exp { display: none; }
-[data-theme="cinema"] .side-foot .clock, [data-theme="cinema"] #sidebar.compact .clock { font-size: 1.5rem; }
-[data-theme="cinema"] #main { padding-top: .6rem; }
-[data-theme="cinema"] .hh-bg { top: -6.4rem; width: 70%; opacity: .7; }
-[data-theme="cinema"] .column { background: transparent; border: 0; padding: .4rem 0; }
-[data-theme="cinema"] #cats { border-inline-end: .08rem solid var(--line); padding-inline-end: 1rem; }
+[data-layout="top"] #sidebar .brand { padding: 0; margin-inline-end: 2.4rem; }
+[data-layout="top"] #sidebar .brand-name { display: block; }
+[data-layout="top"] #menu { flex: 1; display: flex; flex-direction: row; align-items: center; }
+[data-layout="top"] #menu > * + * { margin-top: 0; }
+[data-layout="top"] .menu-item { margin: 0; margin-inline-end: .3rem; padding: .55rem 1.3rem; border-radius: 2rem; }
+[data-layout="top"] .menu-item svg { display: none; }
+[data-layout="top"] #sidebar.compact .menu-item span { display: inline; }
+[data-layout="top"] .menu-item.selected { background: rgba(255,255,255,.12); }
+[data-layout="top"] .side-foot { padding: 0; }
+[data-layout="top"] #date, [data-layout="top"] #exp { display: none; }
+[data-layout="top"] .side-foot .clock, [data-layout="top"] #sidebar.compact .clock { font-size: 1.5rem; }
+[data-layout="top"] #main { padding-top: .6rem; }
+[data-layout="top"] .hh-bg { top: -6.4rem; width: 70%; opacity: .7; }
+[data-layout="top"] .column { background: transparent; border: 0; padding: .4rem 0; }
+[data-layout="top"] #cats { border-inline-end: .08rem solid var(--line); padding-inline-end: 1rem; }
 
 /* Pulse: dense, flat panels */
 [data-theme="pulse"] .column { border-radius: .6rem; }
@@ -522,4 +574,18 @@ html, body {
 
 /* The hero picture sits behind the Cinema top bar: it must never take the pointer's clicks */
 .hh-bg { pointer-events: none; }
-[data-theme="cinema"] #sidebar { position: relative; z-index: 2; }
+[data-layout="top"] #sidebar { position: relative; z-index: 2; }
+
+/* Picture size setting */
+#video.fit-fill { object-fit: cover; }
+#video.fit-stretch { object-fit: fill; }
+
+/* Settings: section headers and icons */
+.row.header { cursor: default; font-size: .95rem; font-weight: 700; letter-spacing: .08rem; color: var(--accent); padding-top: .6rem; }
+.row.header::before { display: none; }
+.row .set-ic { width: 1.5rem; height: 1.5rem; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.vlist.active .vitem.focused .row .set-ic { stroke: var(--accent); }
+.row .pill { font-size: 1.05rem; color: var(--text); background: var(--panel-2); padding: .25rem .9rem; border-radius: 2rem; max-width: 26rem; overflow: hidden; text-overflow: ellipsis; }
+
+/* Colour dots in the theme and accent pickers */
+.dlg-opt .sw { width: 1.5rem; height: 1.5rem; border-radius: 50%; flex: none; margin-inline-end: 1rem; box-shadow: 0 0 0 .12rem rgba(255,255,255,.25); }

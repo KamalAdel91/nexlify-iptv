@@ -23,11 +23,19 @@
   var MENU = ['home', 'live', 'vod', 'series', 'fav', 'search', 'settings'];
 
   // Looks the user can pick in Settings; every one has the same features
-  var THEMES = ['aurora', 'cinema', 'pulse'];
+  var THEMES = ['aurora', 'cinema', 'pulse', 'oled', 'rose', 'forest'];
   var FONTS = {
     aurora: 'Tajawal:wght@400;500;700;800',
     cinema: 'Readex+Pro:wght@300;400;500;600;700',
-    pulse: 'IBM+Plex+Sans+Arabic:wght@300;400;500;600;700'
+    pulse: 'IBM+Plex+Sans+Arabic:wght@300;400;500;600;700',
+    oled: 'IBM+Plex+Sans+Arabic:wght@300;400;500;600;700',
+    rose: 'Readex+Pro:wght@300;400;500;600;700',
+    forest: 'Tajawal:wght@400;500;700;800'
+  };
+  // Colour dots shown next to each theme in the picker
+  var THEME_SWATCH = {
+    aurora: ['#7c8cff', '#9b7cff'], cinema: ['#f5b544', '#e8963a'], pulse: ['#2dd4bf', '#22b8a5'],
+    oled: ['#f5f5f7', '#9a9aa2'], rose: ['#ff5c8a', '#e0335f'], forest: ['#34d399', '#10b981']
   };
   var theme = 'aurora';
 
@@ -46,8 +54,67 @@
     link.href = 'https://fonts.googleapis.com/css2?family=' + FONTS[theme] + '&display=swap';
   }
 
-  // Cinema puts the menu in a bar across the top instead of a side column
-  function topNav() { return theme === 'cinema'; }
+  // Menu style is its own setting: a side column that shrinks to icons, a plain side column, or a top bar
+  var LAYOUTS = ['compact', 'side', 'top'];
+  var LAYOUT_DEFAULT = { cinema: 'top', pulse: 'side' };   // what each theme looked like before 1.8
+  var layout = 'compact';
+  function applyLayout(name) {
+    layout = LAYOUTS.indexOf(name) >= 0 ? name : (LAYOUT_DEFAULT[theme] || 'compact');
+    document.documentElement.setAttribute('data-layout', layout);
+    store.set('layout', layout);
+  }
+  function topNav() { return layout === 'top'; }
+
+  // Optional accent colour on top of any theme
+  var ACCENTS = {
+    blue: ['#4f8cff', '#3b6cff'], violet: ['#7c8cff', '#9b7cff'], gold: ['#f5b544', '#e8963a'],
+    teal: ['#2dd4bf', '#22b8a5'], rose: ['#ff5c8a', '#e0335f'], green: ['#34d399', '#10b981'],
+    white: ['#f5f5f7', '#c9c9d2']
+  };
+  var ACCENT_ORDER = ['theme', 'blue', 'violet', 'gold', 'teal', 'rose', 'green', 'white'];
+  var accent = 'theme';
+  function rgba(hex, a) {
+    var n = parseInt(hex.slice(1), 16);
+    return 'rgba(' + (n >> 16 & 255) + ', ' + (n >> 8 & 255) + ', ' + (n & 255) + ', ' + a + ')';
+  }
+  function applyAccent(name) {
+    var c = ACCENTS[name], st = document.documentElement.style;
+    accent = c ? name : 'theme';
+    store.set('accent', accent);
+    if (!c) {
+      ['--accent', '--accent-2', '--accent-soft', '--accent-glow', '--on-accent'].forEach(function (v) { st.removeProperty(v); });
+      return;
+    }
+    st.setProperty('--accent', c[0]);
+    st.setProperty('--accent-2', c[1]);
+    st.setProperty('--accent-soft', rgba(c[0], .16));
+    st.setProperty('--accent-glow', rgba(c[0], .35));
+    st.setProperty('--on-accent', '#0b0d14');
+  }
+
+  // Interface size: everything is sized in rem, so one number scales the whole app
+  var SCALES = [1, 1.1, 1.2];
+  var uiScale = 1;
+  function applyScale(v) {
+    uiScale = SCALES.indexOf(v) >= 0 ? v : 1;
+    document.documentElement.style.setProperty('--ui-scale', String(uiScale));
+    store.set('uiScale', uiScale);
+  }
+
+  // Picture size for the video: fit (bars), fill (crop) or stretch
+  var ASPECTS = ['fit', 'fill', 'stretch'];
+  function applyAspect(v) {
+    v = ASPECTS.indexOf(v) >= 0 ? v : 'fit';
+    store.set('aspect', v);
+    var video = document.getElementById('video');
+    if (video) video.className = 'fit-' + v;
+    return v;
+  }
+  function cycleAspect() {
+    var v = ASPECTS[(ASPECTS.indexOf(store.get('aspect', 'fit')) + 1) % ASPECTS.length];
+    applyAspect(v);
+    Util.toast(t('set_aspect') + ': ' + t('aspect_' + v));
+  }
 
   var api = null, account = null;
   var screen = 'login';
@@ -145,9 +212,19 @@
 
   function renderRow(it) {
     var row = el('div', 'row');
-    if (it.t === 'setting') {
+    if (it.t === 'header') {
+      row.className = 'row header';
       row.appendChild(el('span', 'name', it.label));
-      if (it.value) row.appendChild(el('span', 'count', it.value));
+      return row;
+    }
+    if (it.t === 'setting') {
+      if (it.icon && SET_ICONS[it.icon]) {
+        var ic = el('span', 'set-ic');
+        ic.innerHTML = '<svg viewBox="0 0 24 24">' + SET_ICONS[it.icon] + '</svg>';
+        row.appendChild(ic);
+      }
+      row.appendChild(el('span', 'name', it.label));
+      if (it.value) row.appendChild(el('span', it.id === 'info' ? 'count' : 'pill', it.value));
       return row;
     }
     if (it.t === 'cat') {
@@ -370,7 +447,7 @@
     episodeList.setActive(z === 'episodes');
     var input = $('search-input');
     if (z === 'search') input.focus(); else if (document.activeElement === input) input.blur();
-    $('sidebar').classList.toggle('compact', theme === 'aurora' && z !== 'menu');
+    $('sidebar').classList.toggle('compact', layout === 'compact' && z !== 'menu');
     $('home').classList.toggle('active', z === 'home');
     renderMenu();
   }
@@ -462,16 +539,29 @@
     return Promise.resolve();
   }
 
+  // Arabic spellings vary (أ/إ/ا, ة/ه, ى/ي, tashkeel), so both sides are folded before comparing
+  function norm(str) {
+    return String(str || '').toLowerCase()
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+      .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
+      .replace(/\u0629/g, '\u0647')
+      .replace(/\u0649/g, '\u064A')
+      .replace(/\u0624/g, '\u0648')
+      .replace(/\u0626/g, '\u064A')
+      .replace(/\s+/g, ' ');
+  }
+
   function runSearch() {
-    var q = $('search-input').value.trim().toLowerCase();
+    var q = norm($('search-input').value.trim());
     if (q.length < 2) { setItems([], '', t('search_min')); return; }
     var out = [];
     ['live', 'vod', 'series'].forEach(function (kind) {
       var d = data[kind];
       if (!d) return;
       for (var i = 0; i < d.all.length && out.length < 400; i++) {
-        var name = d.all[i].s.name;
-        if (name && String(name).toLowerCase().indexOf(q) !== -1) out.push(d.all[i]);
+        var it = d.all[i];
+        if (it.n === undefined) it.n = norm(it.s.name);
+        if (it.n.indexOf(q) !== -1) out.push(it);
       }
     });
     setItems(out, t('search_results', { n: out.length }), t('search_none'));
@@ -480,18 +570,54 @@
   function settingsItems() {
     var fmt = store.get('liveFormat', 'm3u8');
     var u = (account && account.user_info) || {};
+    var left = sleepLeft();
     return [
-      { t: 'setting', id: 'accounts', label: t('set_accounts'), value: findAccount(activeId) ? findAccount(activeId).name : '' },
-      { t: 'setting', id: 'lang', label: t('set_lang'), value: t('set_lang_value') },
-      { t: 'setting', id: 'theme', label: t('set_theme'), value: t('theme_' + theme) },
-      { t: 'setting', id: 'format', label: t('set_format'), value: fmt === 'ts' ? 'TS' : 'HLS (m3u8)' },
-      { t: 'setting', id: 'reload', label: t('set_reload') },
-      { t: 'setting', id: 'info', label: t('set_exp'), value: u.exp_date ? fmtDate(u.exp_date) : t('unknown') },
-      { t: 'setting', id: 'info', label: t('set_conn'), value: String(u.max_connections || '-') },
-      { t: 'setting', id: 'info', label: t('set_server'), value: api ? api.server : '' },
-      { t: 'setting', id: 'update', label: t('set_update'), value: t('set_version', { v: window.Boot ? Boot.version : '' }) },
-      { t: 'setting', id: 'logout', label: t('set_logout') }
+      { t: 'header', label: t('sec_account') },
+      { t: 'setting', id: 'accounts', icon: 'user', label: t('set_accounts'), value: findAccount(activeId) ? findAccount(activeId).name : '' },
+      { t: 'setting', id: 'info', icon: 'calendar', label: t('set_exp'), value: u.exp_date ? fmtDate(u.exp_date) : t('unknown') },
+      { t: 'setting', id: 'info', icon: 'devices', label: t('set_conn'), value: String(u.max_connections || '-') },
+      { t: 'setting', id: 'info', icon: 'server', label: t('set_server'), value: api ? api.server : '' },
+      { t: 'header', label: t('sec_look') },
+      { t: 'setting', id: 'theme', icon: 'palette', label: t('set_theme'), value: t('theme_' + theme) },
+      { t: 'setting', id: 'layout', icon: 'layout', label: t('set_layout'), value: t('layout_' + layout) },
+      { t: 'setting', id: 'accent', icon: 'drop', label: t('set_accent'), value: t('accent_' + accent) },
+      { t: 'setting', id: 'scale', icon: 'text', label: t('set_scale'), value: t('scale_' + Math.round(uiScale * 100)) },
+      { t: 'setting', id: 'lang', icon: 'globe', label: t('set_lang'), value: t('set_lang_value') },
+      { t: 'header', label: t('sec_playback') },
+      { t: 'setting', id: 'format', icon: 'signal', label: t('set_format'), value: fmt === 'ts' ? 'TS' : 'HLS (m3u8)' },
+      { t: 'setting', id: 'aspect', icon: 'aspect', label: t('set_aspect'), value: t('aspect_' + store.get('aspect', 'fit')) },
+      { t: 'setting', id: 'sleep', icon: 'moon', label: t('set_sleep'), value: left ? t('sleep_left', { n: left }) : t('sleep_off') },
+      { t: 'header', label: t('sec_app') },
+      { t: 'setting', id: 'reload', icon: 'refresh', label: t('set_reload') },
+      { t: 'setting', id: 'update', icon: 'download', label: t('set_update'), value: t('set_version', { v: window.Boot ? Boot.version : '' }) },
+      { t: 'setting', id: 'logout', icon: 'logout', label: t('set_logout') }
     ];
+  }
+
+  var SET_ICONS = {
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    devices: '<rect x="2" y="4" width="14" height="10" rx="1.5"/><path d="M6 18h6M9 14v4"/><rect x="17" y="8" width="5" height="12" rx="1"/>',
+    server: '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+    palette: '<path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-1.2-1-1.6-1-2.7 0-1 .8-1.5 1.8-1.5H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>',
+    layout: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M9 9h12"/>',
+    drop: '<path d="M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12z"/>',
+    text: '<path d="M4 7V5h12v2M10 5v14M7 19h6M15 12v-1.5h6V12M18 10.5V19M16.5 19h3"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>',
+    signal: '<path d="M5 12.5a10 10 0 0 1 14 0M8 15.5a6 6 0 0 1 8 0"/><circle cx="12" cy="19" r="1"/><path d="M2 9.5a14 14 0 0 1 20 0"/>',
+    aspect: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9v-1h3M18 15v1h-3"/>',
+    moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+    refresh: '<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4"/>',
+    download: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
+    logout: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h11"/>'
+  };
+
+  // Redraw everything that is measured in rem after the interface size changes
+  function relayout() {
+    [catList, rowList, gridList, seasonList, episodeList, zapList].forEach(function (l) { l.setItems(l.items, l.index); });
+    buildMenu();
+    if (section === 'home') buildHome();
+    if (screen === 'browse') setZone(zone);
   }
 
   function switchLang() {
@@ -516,11 +642,37 @@
         reopen();
       });
     } else if (it.id === 'theme') {
-      pickDialog(t('set_theme'), THEMES.map(function (n) { return { label: t('theme_' + n), value: n }; }), theme, function (v) {
+      pickDialog(t('set_theme'), THEMES.map(function (n) { return { label: t('theme_' + n), value: n, swatch: THEME_SWATCH[n] }; }), theme, function (v) {
         applyTheme(v);
         [catList, rowList, gridList, seasonList, episodeList, zapList].forEach(function (l) { l.refresh(); });
         reopen();
       });
+    } else if (it.id === 'layout') {
+      pickDialog(t('set_layout'), LAYOUTS.map(function (n) { return { label: t('layout_' + n), value: n }; }), layout, function (v) {
+        applyLayout(v);
+        reopen();
+        if (section === 'home') buildHome();
+      });
+    } else if (it.id === 'accent') {
+      pickDialog(t('set_accent'), ACCENT_ORDER.map(function (n) {
+        return { label: t('accent_' + n), value: n, swatch: n === 'theme' ? THEME_SWATCH[theme] : ACCENTS[n] };
+      }), accent, function (v) {
+        applyAccent(v);
+        reopen();
+      });
+    } else if (it.id === 'scale') {
+      pickDialog(t('set_scale'), SCALES.map(function (n) { return { label: t('scale_' + Math.round(n * 100)), value: n }; }), uiScale, function (v) {
+        applyScale(v);
+        relayout();
+        reopen();
+      });
+    } else if (it.id === 'aspect') {
+      pickDialog(t('set_aspect'), ASPECTS.map(function (n) { return { label: t('aspect_' + n), value: n }; }), store.get('aspect', 'fit'), function (v) {
+        applyAspect(v);
+        reopen();
+      });
+    } else if (it.id === 'sleep') {
+      pickSleep(reopen);
     } else if (it.id === 'format') {
       pickDialog(t('set_format'), [{ label: 'HLS (m3u8)', value: 'm3u8' }, { label: 'TS', value: 'ts' }], store.get('liveFormat', 'm3u8'), function (v) {
         store.set('liveFormat', v);
@@ -1050,6 +1202,10 @@
     if (!it) return;
     // Zapping keeps the list the channel was opened from
     if (!src && play && play.kind === 'live') src = play.src;
+    // Remember the channel we are leaving, for the "previous channel" key
+    if (play && play.kind === 'live' && String(play.item.s.stream_id) !== String(it.s.stream_id)) {
+      lastLive = { list: play.list, index: play.index, src: play.src };
+    }
     enterPlayer();
     play = { kind: 'live', list: list, index: index, item: it, src: src || null };
     show($('osd-progress'), false);
@@ -1072,6 +1228,14 @@
     getEpg(id).then(function (l) { if (play && play.item === it) fillEpg(OSD, l); }, function () {
       if (play && play.item === it) fillEpg(OSD, []);
     });
+  }
+
+  var lastLive = null;
+  function lastChannel() {
+    if (!lastLive || !lastLive.list[lastLive.index]) { Util.toast(t('no_last_ch')); return; }
+    var l = lastLive;
+    playLive(l.list, l.index, l.src);
+    Util.toast(t('last_ch', { name: l.list[l.index].s.name }));
   }
 
   function zap(delta) {
@@ -1329,7 +1493,8 @@
       if (k === K.UP || k === K.CH_UP) zap(1);
       else if (k === K.DOWN || k === K.CH_DOWN) zap(-1);
       else if (k === K.ENTER || k === NEXT) openZap();
-      else if (k === PREV) showOsd();
+      else if (k === PREV || k === K.GREEN) lastChannel();
+      else if (k === K.BLUE) cycleAspect();
       else if (k === K.YELLOW) toggleFav(play.item);
       else if (k >= 48 && k <= 57) numberKey(String(k - 48));
       else if (k === K.BACK || k === K.ESC || k === K.STOP) closePlayer();
@@ -1347,6 +1512,7 @@
     else if (k === K.RW) { Player.seek(-60); showOsd(); }
     else if (k === K.UP || k === K.DOWN) showOsd();
     else if (k === K.YELLOW) toggleFav(play.item);
+    else if (k === K.BLUE) cycleAspect();
     else if (k === K.BACK || k === K.ESC || k === K.STOP) closePlayer();
     updateProgress();
   }
@@ -1459,6 +1625,11 @@
       var txt = el('span', 'txt', op.label);
       if (op.sub) txt.appendChild(el('span', 'sub', op.sub));
       n.appendChild(txt);
+      if (op.swatch) {
+        var sw = el('span', 'sw');
+        sw.style.background = 'linear-gradient(135deg, ' + op.swatch[0] + ', ' + op.swatch[1] + ')';
+        n.insertBefore(sw, txt);
+      }
       if (op.checked) n.appendChild(el('span', 'chk', '✓'));
       n.addEventListener('click', function () { dlg.index = i; chooseDialog(); });
       n.addEventListener('mouseover', function () { if (dlg && dlg.index !== i) { dlg.index = i; renderDialog(); } });
@@ -1504,8 +1675,86 @@
     choices.forEach(function (c, i) { if (c.value === current) index = i; });
     openDialog({
       title: title, index: index,
-      options: choices.map(function (c) { return { label: c.label, value: c.value, checked: c.value === current }; }),
+      options: choices.map(function (c) { return { label: c.label, value: c.value, swatch: c.swatch, checked: c.value === current }; }),
       onSelect: onPick
+    });
+  }
+
+  /* ---------------- Sleep timer ---------------- */
+
+  var SLEEP_MINS = [0, 15, 30, 60, 90, 120];
+  var sleepAt = 0, sleepWarned = false, sleepTimer = null;
+
+  function sleepLeft() { return sleepAt ? Math.max(1, Math.ceil((sleepAt - Date.now()) / 60000)) : 0; }
+
+  function setSleep(mins) {
+    sleepAt = mins ? Date.now() + mins * 60000 : 0;
+    sleepWarned = false;
+    clearInterval(sleepTimer);
+    sleepTimer = mins ? setInterval(sleepTick, 1000) : null;
+    Util.toast(mins ? t('sleep_set', { n: mins }) : t('sleep_cancel'));
+  }
+
+  function pickSleep(after) {
+    var left = sleepLeft();
+    pickDialog(t('set_sleep'), SLEEP_MINS.map(function (m) {
+      return { label: m ? t('sleep_min', { n: m }) : t('sleep_off'), value: m };
+    }), left ? -1 : 0, function (v) {
+      setSleep(v);
+      if (after) after();
+    });
+    if (left) $('dlg-msg').textContent = t('sleep_left', { n: left });
+  }
+
+  function sleepTick() {
+    if (!sleepAt) return;
+    var secs = Math.ceil((sleepAt - Date.now()) / 1000);
+    if (secs <= 0) {
+      sleepAt = 0;
+      clearInterval(sleepTimer);
+      if (dlg && dlg.sleep) closeDialog();
+      saveSession();
+      Player.stop();
+      Util.exitApp();
+      return;
+    }
+    if (secs <= 60 && !sleepWarned) {
+      sleepWarned = true;
+      openDialog({
+        title: t('set_sleep'), message: t('sleep_msg', { n: secs }), index: 0,
+        options: [{ label: t('sleep_keep'), value: 'keep' }, { label: t('sleep_exit'), value: 'exit', danger: true }],
+        onSelect: function (v) {
+          if (v === 'exit') { sleepAt = Date.now(); sleepTick(); }
+          else setSleep(0);
+        },
+        onCancel: function () { setSleep(0); }
+      });
+      dlg.sleep = true;
+    }
+    if (dlg && dlg.sleep) $('dlg-msg').textContent = t('sleep_msg', { n: secs });
+  }
+
+  /* ---------------- Player options (hold OK while watching) ---------------- */
+
+  function openPlayerOptions() {
+    if (!play) return;
+    var live = play.kind === 'live', opts = [];
+    if (live) opts.push({ label: t('prev_ch_opt'), value: 'last', sub: lastLive && lastLive.list[lastLive.index] ? lastLive.list[lastLive.index].s.name : '' });
+    opts.push({ label: t('set_aspect'), value: 'aspect', sub: t('aspect_' + store.get('aspect', 'fit')) });
+    var left = sleepLeft();
+    opts.push({ label: t('set_sleep'), value: 'sleep', sub: left ? t('sleep_left', { n: left }) : t('sleep_off') });
+    if (play.item && ['live', 'vod', 'series'].indexOf(play.item.t) >= 0) {
+      opts.push({ label: isFav(play.item) ? t('remove_fav') : t('add_fav'), value: 'fav' });
+    }
+    openDialog({
+      title: t('opts_title'), options: opts, index: 0,
+      onSelect: function (v) {
+        if (v === 'last') lastChannel();
+        else if (v === 'aspect') {
+          pickDialog(t('set_aspect'), ASPECTS.map(function (n) { return { label: t('aspect_' + n), value: n }; }), store.get('aspect', 'fit'), applyAspect);
+        } else if (v === 'sleep') pickSleep();
+        else if (v === 'fav') toggleFav(play.item);
+      }
     });
   }
 
@@ -1764,7 +2013,7 @@
 
   // OK pressed and held = favorite; short press = select
   var enterTimer = null, enterLong = false;
-  function holdable() { return screen === 'browse' || screen === 'series'; }
+  function holdable() { return screen === 'browse' || screen === 'series' || screen === 'player'; }
 
   function onKeyDown(e) {
     var k = Util.normalizeKey(e.keyCode);
@@ -1786,6 +2035,11 @@
         if (screen === 'browse' && zone === 'items') toggleFav(itemList.current());
         else if (screen === 'browse' && zone === 'home') toggleFav(homeCurrent());
         else if (screen === 'series') toggleFav(seriesCtx.item);
+        else if (screen === 'player') {
+          // In the channel list a long press just selects, like a short one
+          if (!$('zap-list').classList.contains('hidden')) dispatch(K.ENTER);
+          else openPlayerOptions();
+        }
       }, 700);
       return;
     }
@@ -1793,7 +2047,7 @@
   }
 
   function onKeyUp(e) {
-    if (dlg || Util.normalizeKey(e.keyCode) !== K.ENTER || !holdable() || zone === 'search') return;
+    if (dlg || Util.normalizeKey(e.keyCode) !== K.ENTER || !holdable() || (screen === 'browse' && zone === 'search')) return;
     if (enterTimer) {
       clearTimeout(enterTimer);
       enterTimer = null;
@@ -1813,6 +2067,10 @@
   function init() {
     Util.initPlatform();
     applyTheme(store.get('theme', 'aurora'));
+    applyLayout(store.get('layout', null));
+    applyAccent(store.get('accent', 'theme'));
+    applyScale(store.get('uiScale', 1));
+    applyAspect(store.get('aspect', 'fit'));
     applyDir();
     I18n.apply();
 
@@ -1826,6 +2084,7 @@
     rowList = new VList($('items-list'), {
       rowHeight: 3.8,
       render: renderRow,
+      skip: function (it) { return it.t === 'header'; },
       onFocus: updatePreview,
       onSelect: function (it, i) { setZone('items'); activate(it, rowList.items, i); },
       onHover: function () { setZone('items'); }

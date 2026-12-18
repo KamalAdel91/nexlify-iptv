@@ -121,7 +121,7 @@ var Util = (function () {
   var tizen = typeof window.tizen !== 'undefined' && !!window.tizen.tvinputdevice;
 
   // Samsung remotes send other codes for a few keys: map them to the webOS ones the app uses
-  var TIZEN_KEYS = { 10009: KEY.BACK, 427: KEY.CH_UP, 428: KEY.CH_DOWN };
+  var TIZEN_KEYS = { 10009: KEY.BACK, 427: KEY.CH_UP, 428: KEY.CH_DOWN, 10190: KEY.GREEN };
   function normalizeKey(code) {
     return tizen && TIZEN_KEYS[code] ? TIZEN_KEYS[code] : code;
   }
@@ -130,7 +130,7 @@ var Util = (function () {
   function initPlatform() {
     if (!tizen) return;
     var wanted = ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaFastForward', 'MediaRewind',
-      'ChannelUp', 'ChannelDown', 'ColorF2Yellow', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+      'ChannelUp', 'ChannelDown', 'PreviousChannel', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
     try {
       var supported = window.tizen.tvinputdevice.getSupportedKeys().map(function (k) { return k.name; });
       window.tizen.tvinputdevice.registerKeyBatch(wanted.filter(function (n) { return supported.indexOf(n) >= 0; }));

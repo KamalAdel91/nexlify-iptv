@@ -23,7 +23,7 @@ function VList(container, opts) {
   });
   container.addEventListener('mouseover', function (e) {
     var i = self.indexFromEvent(e);
-    if (i < 0 || i === self.index) return;
+    if (i < 0 || i === self.index || self.skips(self.items[i])) return;
     if (opts.onHover) opts.onHover(self);
     self.setIndex(i);
   });
@@ -58,7 +58,9 @@ VList.prototype.setItems = function (items, index) {
   this.scrollRow = 0;
   this.inner.style.transform = 'translateY(0)';
   this.inner.style.height = Math.ceil(this.items.length / this.cols) * this.rowPx() + 'px';
-  this.setIndex(Math.min(Math.max(index || 0, 0), Math.max(this.items.length - 1, 0)), true);
+  var i = Math.min(Math.max(index || 0, 0), Math.max(this.items.length - 1, 0));
+  while (i < this.items.length - 1 && this.skips(this.items[i])) i++;
+  this.setIndex(i, true);
 };
 
 VList.prototype.current = function () { return this.items[this.index]; };
@@ -86,6 +88,12 @@ VList.prototype.move = function (dRow, dCol) {
     return true;
   }
   var next = i + dRow * this.cols;
+  // Step over rows that cannot be selected, such as section headers
+  if (this.cols === 1) {
+    var step = dRow > 0 ? 1 : -1;
+    while (next >= 0 && next < n && this.skips(this.items[next])) next += step;
+    if ((next < 0 || next >= n) && Math.abs(dRow) === 1) return false;
+  }
   if (next < 0) {
     if (i === 0 || Math.abs(dRow) === 1) return false;
     next = 0;
@@ -97,6 +105,10 @@ VList.prototype.move = function (dRow, dCol) {
   }
   this.setIndex(next);
   return true;
+};
+
+VList.prototype.skips = function (item) {
+  return !!(item && this.opts.skip && this.opts.skip(item));
 };
 
 VList.prototype.page = function (dir) {
