@@ -122,8 +122,9 @@ var I18n = (function () {
       minutes: '{n} min',
 
       retry_format: 'Trying another stream format...',
-      ch_down: 'This channel is not available right now',
-      play_err: 'Could not play this video',
+      ch_down: 'This channel is not available right now. Press OK to try again',
+      play_err: 'Could not play this video. Press OK to try again',
+      reconnecting: 'Connection lost, reconnecting...',
       no_channel: 'No channel number {n}',
       resume_from: 'Resuming from {time}',
       now: 'Now',
@@ -254,8 +255,9 @@ var I18n = (function () {
       minutes: '{n} دقيقة',
 
       retry_format: 'بنجرّب صيغة تانية للقناة...',
-      ch_down: 'القناة دي مش شغالة دلوقتي',
-      play_err: 'تعذّر تشغيل الفيديو',
+      ch_down: 'القناة دي مش شغالة دلوقتي. دوس OK عشان تجرّب تاني',
+      play_err: 'تعذّر تشغيل الفيديو. دوس OK عشان تجرّب تاني',
+      reconnecting: 'الاتصال اتقطع، بنعيد الاتصال...',
       no_channel: 'مفيش قناة رقم {n}',
       resume_from: 'هنكمّل من {time}',
       now: 'دلوقتي',

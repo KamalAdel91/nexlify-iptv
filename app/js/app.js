@@ -1051,14 +1051,14 @@
     // Zapping keeps the list the channel was opened from
     if (!src && play && play.kind === 'live') src = play.src;
     enterPlayer();
-    play = { kind: 'live', list: list, index: index, item: it, triedTs: false, src: src || null };
+    play = { kind: 'live', list: list, index: index, item: it, src: src || null };
     show($('osd-progress'), false);
     show($('osd-live'), true);
     show($('osd-ctl'), false);
     show($('upnext'), false);
-    var useTs = store.get('liveFormat', 'm3u8') === 'ts';
-    play.ts = useTs;
-    Player.play(api.liveUrl(it.s.stream_id, useTs ? 'ts' : 'm3u8'), { live: true, ts: useTs });
+    var hls = { url: api.liveUrl(it.s.stream_id, 'm3u8'), ts: false };
+    var tsSrc = { url: api.liveUrl(it.s.stream_id, 'ts'), ts: true };
+    Player.play(store.get('liveFormat', 'm3u8') === 'ts' ? [tsSrc, hls] : [hls, tsSrc], { live: true });
     touch('recentLive', 'live', it.s, null, 20);
 
     $('osd-num').textContent = it.s.num || (index + 1);
@@ -1239,17 +1239,18 @@
     }
   }
 
+  function onReconnecting(attempt) {
+    if (play) Util.toast(t('reconnecting'), 8000);
+  }
+
+  function onRecovered() {
+    show($('toast'), false);
+  }
+
+  // The player gave up after reconnecting several times; OK tries again
   function onPlayerError() {
     if (!play) return;
-    if (play.kind === 'live' && !play.ts && !play.triedTs) {
-      // Some providers only serve MPEG-TS: retry the same channel once that way
-      play.triedTs = true;
-      play.ts = true;
-      Util.toast(t('retry_format'));
-      Player.play(api.liveUrl(play.item.s.stream_id, 'ts'), { live: true, ts: true });
-      return;
-    }
-    Util.toast(play.kind === 'live' ? t('ch_down') : t('play_err'), 4000);
+    Util.toast(play.kind === 'live' ? t('ch_down') : t('play_err'), 600000);
   }
 
   function onEnded() {
@@ -1263,6 +1264,7 @@
   function closePlayer() {
     savePosition();
     Player.stop();
+    show($('toast'), false);
     show($('zap-list'), false);
     show($('osd'), false);
     show($('upnext'), false);
@@ -1305,6 +1307,11 @@
 
   function playerKey(k) {
     if (!play) return;
+    if (k === K.ENTER && Player.failed()) {
+      show($('toast'), false);
+      Player.retry();
+      return;
+    }
     var zapOpen = !$('zap-list').classList.contains('hidden');
 
     if (play.kind === 'live') {
@@ -1849,7 +1856,7 @@
       onSelect: function (it, i) { show($('zap-list'), false); playLive(play.list, i); }
     });
 
-    Player.init({ onError: onPlayerError, onEnded: onEnded, onTime: updateProgress });
+    Player.init({ onError: onPlayerError, onReconnecting: onReconnecting, onRecovered: onRecovered, onEnded: onEnded, onTime: updateProgress });
     initPointer();
 
     buildMenu();
