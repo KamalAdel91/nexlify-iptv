@@ -11,7 +11,8 @@
 var Player = (function () {
   'use strict';
 
-  var RETRY_DELAYS = [1000, 2000, 4000, 6000, 8000];
+  var RETRY_DELAYS = [300, 1500, 3000, 5000, 8000];
+  var NUDGE_AFTER = 4000;       // frozen this long: first try to unstick it in place, without reconnecting
   var MAX_TOTAL = 8;            // attempts in a row before giving up
   var STALL_LIVE = 12000;       // no progress for this long while playing = stalled
   var STALL_VOD = 20000;
@@ -40,7 +41,7 @@ var Player = (function () {
     });
     video.addEventListener('error', function () {
       if (!cur || cur.timer || cur.failed || !video.getAttribute('src')) return;
-      recover('error');
+      recover('error', video.error ? video.error.code : '');
     });
     window.addEventListener('online', function () {
       // Back online: don't wait for the next scheduled attempt
@@ -56,12 +57,15 @@ var Player = (function () {
       cur.lastSeen = t;
       cur.progressAt = now;
       if (t > 0) cur.lastTime = t;
+      cur.nudged = false;
       if (!cur.playing) {
         cur.playing = true;
         cur.everPlayed = true;
         cur.okSince = now;
         if (cur.reconnecting) {
           cur.reconnecting = false;
+          if (cur.downSince) log('ok', Math.round((now - cur.downSince) / 1000));
+          cur.downSince = 0;
           if (handlers.onRecovered) handlers.onRecovered();
         }
       } else if (cur.total && now - cur.okSince > HEALTHY) {
@@ -75,7 +79,35 @@ var Player = (function () {
   function watchdog() {
     if (!cur || cur.timer || cur.failed || cur.userPaused || document.hidden) return;
     var limit = cur.playing ? (cur.live ? STALL_LIVE : STALL_VOD) : START_GRACE;
-    if (Date.now() - cur.progressAt > limit) recover('stall');
+    var idle = Date.now() - cur.progressAt;
+    if (cur.playing && !cur.nudged && idle > NUDGE_AFTER) { cur.nudged = true; nudge(); }
+    if (idle > limit) recover('stall');
+  }
+
+  // A frozen picture often has data waiting just past a gap: jump over it instead of reconnecting
+  function nudge() {
+    log('nudge');
+    try {
+      var b = video.buffered, t = video.currentTime;
+      for (var i = 0; i < b.length; i++) {
+        if (b.end(i) <= t + 0.3) continue;
+        if (b.start(i) > t) video.currentTime = b.start(i) + 0.1;     // a hole in the buffer
+        else if (cur.live) video.currentTime = t + 0.1;                // stuck decoder: a tiny seek wakes it
+        break;
+      }
+      if (video.paused) {
+        var p = video.play();
+        if (p && p.catch) p.catch(function () {});
+      }
+    } catch (e) { /* not seekable */ }
+  }
+
+  // Last connection events, kept so Settings can show what happened
+  function log(reason, detail) {
+    var list = Util.store.get('netlog', []);
+    var src = cur && cur.sources[cur.si];
+    list.unshift({ at: Date.now(), r: reason, d: detail === undefined ? '' : detail, f: src ? (src.ts ? 'TS' : 'HLS') : '' });
+    Util.store.set('netlog', list.slice(0, 40));
   }
 
   function destroyTs() {
@@ -112,9 +144,11 @@ var Player = (function () {
       if (!mpegts.getFeatureList().mseLivePlayback) { playNative(url); return; }
       ts = mpegts.createPlayer(
         { type: 'mpegts', isLive: true, url: url },
-        { enableWorker: false, lazyLoad: false, liveBufferLatencyChasing: true, autoCleanupSourceBuffer: true }
+        // A bigger cushion and no latency chasing: chasing keeps the buffer thin and jumps, which shows as stutter
+        { enableWorker: false, lazyLoad: false, enableStashBuffer: true, stashInitialSize: 512 * 1024,
+          liveBufferLatencyChasing: false, autoCleanupSourceBuffer: true }
       );
-      ts.on(mpegts.Events.ERROR, function () { if (my === token) recover('error'); });
+      ts.on(mpegts.Events.ERROR, function (type, detail) { if (my === token) recover('error', detail || type || ''); });
       // The server closed a live stream
       ts.on(mpegts.Events.LOADING_COMPLETE, function () { if (my === token) recover('ended'); });
       ts.attachMediaElement(video);
@@ -138,12 +172,15 @@ var Player = (function () {
     else playNative(src.url, cur.live ? 0 : cur.lastTime);
   }
 
-  function recover(reason) {
+  function recover(reason, detail) {
     if (!cur || cur.timer || cur.failed) return;
+    log(reason, detail);
+    if (!cur.downSince) cur.downSince = Date.now();
     cur.fails++;
     cur.total++;
     teardown();
     if (cur.total > MAX_TOTAL) {
+      log('giveup');
       cur.failed = true;
       Util.show(spinner, false);
       if (handlers.onError) handlers.onError();
@@ -177,7 +214,8 @@ var Player = (function () {
     cur = {
       sources: sources, si: 0, live: !!opts.live, lastTime: opts.startAt || 0,
       fails: 0, total: 0, timer: null, failed: false, userPaused: false,
-      playing: false, everPlayed: false, reconnecting: false, okSince: 0, lastSeen: -1, progressAt: 0
+      playing: false, everPlayed: false, reconnecting: false, okSince: 0, lastSeen: -1, progressAt: 0,
+      nudged: false, downSince: 0
     };
     load();
   }
@@ -224,6 +262,8 @@ var Player = (function () {
     time: function () { return video.currentTime || 0; },
     duration: function () { return isFinite(video.duration) ? video.duration : 0; },
     paused: function () { return video.paused; },
-    failed: function () { return !!(cur && cur.failed); }
+    failed: function () { return !!(cur && cur.failed); },
+    reconnecting: function () { return !!(cur && cur.reconnecting); },
+    size: function () { return { w: video.videoWidth || 0, h: video.videoHeight || 0 }; }
   };
 })();

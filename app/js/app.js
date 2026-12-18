@@ -589,6 +589,7 @@
       { t: 'setting', id: 'sleep', icon: 'moon', label: t('set_sleep'), value: left ? t('sleep_left', { n: left }) : t('sleep_off') },
       { t: 'header', label: t('sec_app') },
       { t: 'setting', id: 'reload', icon: 'refresh', label: t('set_reload') },
+      { t: 'setting', id: 'netlog', icon: 'signal', label: t('set_netlog') },
       { t: 'setting', id: 'update', icon: 'download', label: t('set_update'), value: t('set_version', { v: window.Boot ? Boot.version : '' }) },
       { t: 'setting', id: 'logout', icon: 'logout', label: t('set_logout') }
     ];
@@ -678,6 +679,8 @@
         store.set('liveFormat', v);
         reopen();
       });
+    } else if (it.id === 'netlog') {
+      showNetLog();
     } else if (it.id === 'reload') {
       data = {};
       epgCache = {};
@@ -688,6 +691,20 @@
       var acc = findAccount(activeId);
       confirmDialog(t('logout_q', { name: acc ? acc.name : '' }), t('logout_msg'), leaveAccount);
     }
+  }
+
+  function showNetLog() {
+    var list = store.get('netlog', []).slice(0, 25);
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var opts = list.map(function (e) {
+      var d = new Date(e.at);
+      var when = pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '  ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+      var label = t('log_' + e.r, { s: e.d });
+      var sub = when + (e.f ? '  ·  ' + e.f : '') + (e.d !== '' && e.r !== 'ok' ? '  ·  ' + e.d : '');
+      return { label: label, sub: sub, value: null };
+    });
+    if (!opts.length) opts = [{ label: t('netlog_empty'), value: null }];
+    openDialog({ title: t('set_netlog'), options: opts, index: 0 });
   }
 
   function checkUpdate() {
@@ -982,6 +999,12 @@
         yearOf(info.releasedate || info.release_date), durationText(info),
         ratingPart(info.rating || s.rating), info.genre
       ]);
+      var v = info.video || {};
+      var q = qualityName(parseInt(v.width, 10), parseInt(v.height, 10));
+      if (q) {
+        var codec = String(v.codec_name || '').toUpperCase().replace('H264', 'H.264');
+        $('d-meta').appendChild(el('span', 'q-badge', q + (codec ? ' · ' + codec : '')));
+      }
       $('d-plot').textContent = info.plot || info.description || '';
       var credits = [];
       if (info.director) credits.push(info.director);
@@ -1192,6 +1215,7 @@
   }
 
   function enterPlayer() {
+    show($('osd-res'), false);
     if (screen !== 'player') returnScreen = screen;
     showScreen('player');
     show($('pause-icon'), false);
@@ -1403,12 +1427,35 @@
     }
   }
 
+  var reconnectToast = null;
   function onReconnecting(attempt) {
-    if (play) Util.toast(t('reconnecting'), 8000);
+    if (!play) return;
+    clearTimeout(reconnectToast);
+    // Most drops are back within a second or two; the spinner is enough for those
+    if (attempt > 1) Util.toast(t('reconnecting'), 8000);
+    else reconnectToast = setTimeout(function () {
+      if (play && Player.reconnecting()) Util.toast(t('reconnecting'), 8000);
+    }, 3500);
   }
 
   function onRecovered() {
+    clearTimeout(reconnectToast);
     show($('toast'), false);
+    showRes();
+  }
+
+  // Resolution the provider is actually sending, shown on the OSD
+  function qualityName(w, h) {
+    if (!w || !h) return '';
+    if (w >= 3200 || h >= 1800) return '4K';
+    if (w >= 1800 || h >= 1000) return 'FHD 1080p';
+    if (w >= 1200 || h >= 700) return 'HD 720p';
+    return 'SD ' + h + 'p';
+  }
+  function showRes() {
+    var sz = Player.size(), q = qualityName(sz.w, sz.h), box = $('osd-res');
+    box.textContent = q;
+    show(box, !!q);
   }
 
   // The player gave up after reconnecting several times; OK tries again
@@ -1426,6 +1473,7 @@
   }
 
   function closePlayer() {
+    clearTimeout(reconnectToast);
     savePosition();
     Player.stop();
     show($('toast'), false);
@@ -2116,6 +2164,8 @@
       onSelect: function (it, i) { show($('zap-list'), false); playLive(play.list, i); }
     });
 
+    $('video').addEventListener('loadedmetadata', showRes);
+    $('video').addEventListener('resize', showRes);
     Player.init({ onError: onPlayerError, onReconnecting: onReconnecting, onRecovered: onRecovered, onEnded: onEnded, onTime: updateProgress });
     initPointer();
 
