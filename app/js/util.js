@@ -12,7 +12,8 @@ var Util = (function () {
 
   // Each subscription keeps its own favorites, positions and so on under a scope;
   // these keys are shared by all of them.
-  var GLOBAL = { lang: 1, theme: 1, accounts: 1, activeAccount: 1, liveFormat: 1, creds: 1 };
+  var GLOBAL = { lang: 1, theme: 1, accounts: 1, activeAccount: 1, liveFormat: 1, creds: 1,
+    layout: 1, accent: 1, uiScale: 1, aspect: 1 };
   var scope = '';
   function fullKey(key) {
     return 'iptv.' + (scope && !GLOBAL[key] ? scope + '.' : '') + key;
