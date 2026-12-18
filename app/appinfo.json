@@ -1,6 +1,6 @@
 {
   "id": "com.homeiptv.player",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "vendor": "Nexlify",
   "type": "web",
   "main": "index.html",

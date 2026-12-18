@@ -1325,8 +1325,9 @@
         else if (k === K.BACK || k === K.ESC || k === PREV) show($('zap-list'), false);
         return;
       }
-      if (k === K.UP || k === K.CH_DOWN) zap(-1);
-      else if (k === K.DOWN || k === K.CH_UP) zap(1);
+      // Up goes to the next channel, like a receiver's remote
+      if (k === K.UP || k === K.CH_UP) zap(1);
+      else if (k === K.DOWN || k === K.CH_DOWN) zap(-1);
       else if (k === K.ENTER || k === NEXT) openZap();
       else if (k === PREV) showOsd();
       else if (k === K.YELLOW) toggleFav(play.item);
